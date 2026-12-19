@@ -31,6 +31,23 @@ class KnowledgeMemory:
         self.rank = rank
         self.device = torch.device(device)
         self.entries: list[MemoryEntry] = []
+        self.global_mean: torch.Tensor | None = None
+        self._n_seen = 0
+
+    def update_global_mean(self, z: torch.Tensor) -> None:
+        """Moyenne glissante exacte des représentations observées (pour le centrage)."""
+        z = z.detach().to(self.device).float()
+        n = z.shape[0]
+        batch_mean = z.mean(dim=0)
+        total = self._n_seen + n
+        self.global_mean = batch_mean if self.global_mean is None else (
+            self.global_mean * (self._n_seen / total) + batch_mean * (n / total))
+        self._n_seen = total
+
+    def update_prototype(self, index: int, z: torch.Tensor, momentum: float = 0.9) -> None:
+        """Mise à jour EMA du prototype d'un module (sans gradient, sans perte)."""
+        entry = self.entries[index]
+        entry.prototype = momentum * entry.prototype + (1 - momentum) * z.detach().mean(dim=0).to(self.device)
 
     def add(self, prototype: torch.Tensor, metadata: Optional[dict] = None):
         adapter = AdapterBank(self.latent_dim, self.rank).to(self.device)

@@ -1,20 +1,29 @@
 from dataclasses import dataclass
 
+
 @dataclass
 class PACLConfig:
     latent_dim: int
+    # --- signal de changement -------------------------------------------------
+    signal: str = "novelty"            # "novelty" (Mahalanobis) | "predictive" (erreur du prédicteur)
     context_length: int = 4
     predictor_hidden_dim: int = 256
     predictor_lr: float = 1e-3
     predictor_epochs_per_step: int = 1
+    # --- détection (CUSUM standardisé) ---------------------------------------
     window_size: int = 32
-    calibration_steps: int = 32
-    cusum_drift: float = 0.25
-    cusum_threshold: float = 5.0
-    retrieval_threshold: float = 0.80
-    reuse_error_threshold: float = 0.15
-    adapt_error_threshold: float = 0.50
-    max_adapters: int = 8
+    calibration_steps: int = 24
+    warmup_steps: int = 8              # pas ignorés après chaque point de contrôle
+    cusum_drift: float = 0.5
+    cusum_threshold: float = 8.0
+    z_clip: float = 10.0
+    # --- récupération / mémoire ----------------------------------------------
+    retrieval_threshold: float = 0.50  # cosinus *centré* (≠ 0,80 sur cosinus brut)
+    max_adapters: int = 8              # budget de modules
+    prototype_momentum: float = 0.9
+    # --- classifieur sans oubli ----------------------------------------------
+    classifier_shrinkage: float = 0.1
+    # --- hérité (non utilisé tant que ADAPT/EXPAND n'entraînent pas d'adaptateur) ---
     adapter_rank: int = 32
     adapter_lr: float = 1e-3
     protection_alpha: float = 0.7
@@ -24,6 +33,8 @@ class PACLConfig:
     def __post_init__(self):
         if self.latent_dim <= 0:
             raise ValueError("latent_dim doit être strictement positif.")
+        if self.signal not in {"novelty", "predictive"}:
+            raise ValueError("signal doit valoir 'novelty' ou 'predictive'.")
         if self.context_length < 1:
             raise ValueError("context_length doit être >= 1.")
         if self.window_size < 2:
